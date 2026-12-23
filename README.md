@@ -21,10 +21,12 @@ This tool opens that file on your PC and lets you:
 
 - **Recolour a theme.** Pick a skin and one of 51 colour presets (16 hues, each in normal, dark, and light, plus white, silver, and grey). The tool finds the skin's accent colour and shifts it to the new colour, with a before and after preview. The list starts with **Current** (leave the file as it is) and **Stock** (put the original factory images back, for a file that has already been recoloured).
 - **Pick any colour.** The **Custom colour** tab has a colour picker: drag in the colour square and along the hue bar, or type an exact hex code (`#7A3CFF`, or short `#7CF`) or RGB values. The "After patching" preview follows live as you drag. The skin's main accent shade becomes exactly the colour you chose, and its darker and lighter shades keep their relation to it.
-- **Replace the home screen background.** Pick any picture; it is cropped to fill the screen and can be dimmed so the tiles stay readable. If the image has no free space left, the tool makes room by removing unused text metadata (XMP) from a few other PNGs, without touching their pixels.
+- **Replace the home screen background, within limits.** The stock background is a plain image of a few hundred bytes, and a replacement has to pack into exactly those bytes (see below). A plain colour fits; a photo does not, and the tool says so instead of rearranging the file to make room.
 - **Browse and extract images.** List every image in the archive by folder and skin, and export them as ordinary image files.
-- **Replace images.** Swap a single image, or import a whole folder of edited images. Replacements are matched by file name and can be resized to the original dimensions automatically.
-- **Write a patched VBF.** The tool changes as little of the firmware image as it can. Each new image is written over the old one in place, at exactly the same length wherever that is possible, so the file system and the rest of the archive stay where they were. Only the compressed data around the changed bytes is re-encoded, and the block and file checksums are updated. It then unpacks the new file again and checks every block and every file against what it expected before it reports success.
+- **Replace images.** Swap a single image, or import a whole folder of edited images. Replacements are matched by file name and can be resized to the original dimensions automatically. Each one has to pack into the same number of bytes as the image it replaces.
+- **Write a patched VBF.** Nothing in the firmware image is ever moved. Every new image is written over the old one at exactly the same length, so the file allocation table, the directories, the archive's index, and every other file stay byte-for-byte as they were; the tool checks this itself and refuses to write a file if anything else changed. An image that cannot be packed into the original's bytes is refused rather than squeezed in by moving its neighbours. Only the compressed data around the changed bytes is re-encoded, and the block and file checksums are updated. The tool then unpacks the new file again and checks every block and every file against what it expected before it reports success.
+
+To hit the exact length, the tool searches for a PNG encoding of the new picture that is precisely as long as the original. The pixels you see are kept exactly whenever that is possible. For a small share of the tiny button images no exact-length encoding of the recoloured pixels exists; there, some of the new colour values are moved by a level or so out of 255 (the log says which images and by how much). With the presets, on the firmware this was developed against, that is 1 level; a strong custom colour can need a few more on the odd button image. Transparency is never changed.
 
 The original VBF is never modified. The output is written next to it as `<name>_patched.vbf`, and the tool refuses to overwrite the input file.
 
@@ -40,7 +42,7 @@ The original VBF is never modified. The output is written next to it as `<name>_
 - Windows
 - Python 3 with Tkinter (included in the standard python.org installer)
 - [Pillow](https://pypi.org/project/pillow/): `pip install pillow`
-- Recommended: [zopfli](https://pypi.org/project/zopfli/): `pip install zopfli`. It lets more recoloured images fit their original size exactly, so fewer neighbouring images have to be adjusted. The tool works without it.
+- [zopfli](https://pypi.org/project/zopfli/): `pip install zopfli`. It packs images tighter. The tool starts without it, but some recoloured images then cannot be packed into their original size and are refused.
 - The .NET Framework 4 C# compiler (`csc.exe`), which ships with Windows.
 - Your own VBF file
 
@@ -59,10 +61,10 @@ python spa_theme_tool.py
 1. Click **Open VBF...** and choose your file. The first load takes a while, because the image has to be decompressed.
 2. Pick the theme to change.
 3. Pick the new colour and check the preview: choose a preset on the **Colour themes** tab, or mix your own on the **Custom colour** tab.
-4. Optionally, click **Choose image...** to set your own home screen background, and lower **Brightness** if it is too bright behind the tiles. A colour and a background can be combined, or used on their own.
+4. Optionally, click **Choose image...** to set your own home screen background. Only a very simple picture, such as a plain colour, fits in the space the stock background uses; anything else is refused.
 5. Click **Patch VBF**.
 
-**Advanced mode** (tick the checkbox at the top right) shows every image in the archive. From there you can filter by folder and skin, extract the images shown, replace a selected image, import a folder of edited images, revert changes, and patch. A counter shows how much free space is left in the image, because replacements can only grow as far as the free space allows.
+**Advanced mode** (tick the checkbox at the top right) shows every image in the archive. From there you can filter by folder and skin, extract the images shown, replace a selected image, import a folder of edited images, revert changes, and patch. A status line shows whether every replacement fits in the place of its original; the file can only be patched when they all do.
 
 ### Command line
 
@@ -73,7 +75,7 @@ python spa_theme_tool.py patch   <file.vbf> <edited-folder> [--out patched.vbf] 
 ```
 
 - `--folder` selects a folder in the archive. The default is `HomeScreen`. Pass `""` for all folders.
-- `--skin` is one of `S0` (Default), `S1` (ChromeRings), `S2` (Performance), `S3` (Minimalistic), `S4` (Bright), `PS1` (PoleStar), or `none` for images that have no skin suffix.
+- `--skin` is one of `S0` (Default), `S1` (ChromeRings), `S2` (Performance), `S3` (Minimalistic), or `none` for images that have no skin suffix.
 - `--no-resize` keeps your replacement images at their own dimensions instead of resizing them to match the originals.
 - `--no-loose` skips updating the same-named loose copies of images under the image's `Skins` folder.
 
@@ -85,7 +87,7 @@ A typical workflow is to `extract` a folder, edit the images in any image editor
 
 ### Where the tool stores data
 
-Decompressed working copies and the compiled helper are kept in `%LOCALAPPDATA%\SpaThemeTool`. You can delete that folder at any time. It is rebuilt when needed.
+Decompressed working copies, fitted images, and the compiled helper are kept in `%LOCALAPPDATA%\SpaThemeTool`. You can delete that folder at any time. It is rebuilt when needed.
 
 ## Not affiliated with Volvo
 
